@@ -1,0 +1,10 @@
+# Agent WAF Dependencies
+
+# Core dependencies (all standard library in Python 3.7+)
+# No external dependencies required!
+
+# Optional: For enhanced testing
+pytest>=7.0.0
+
+# Optional: For YAML config loading
+pyyaml>=6.0
