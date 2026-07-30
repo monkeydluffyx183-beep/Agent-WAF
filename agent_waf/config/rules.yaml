@@ -1,0 +1,46 @@
+"""Configuration for WAF rules"""
+
+# Rate limiting rules
+rate_limits:
+  - name: "query_rate_limit"
+    tool_name: "query_database"
+    max_calls: 5
+    window_seconds: 60
+
+  - name: "email_rate_limit"
+    tool_name: "send_email"
+    max_calls: 10
+    window_seconds: 60
+
+# Parameter validation rules
+parameter_validation:
+  - name: "injection_blocker"
+    blocklist_patterns:
+      - ";\\s*rm\\s+-rf"
+      - "<script[^>]*>"
+      - "\\.\\./\\.\\."
+      - "UNION\\s+SELECT"
+      - "OR\\s+1\\s*=\\s*1"
+    max_param_size: 10000
+    blocked_values:
+      - "DROP TABLE"
+      - "DELETE FROM"
+
+# Data scope rules
+data_scopes:
+  - name: "agent_scope_enforcement"
+    allowed_scopes:
+      agent-1:
+        - "/data/public"
+        - "/data/shared"
+      agent-2:
+        - "/data/private"
+        - "/data/reports"
+
+# Sequence rules
+sequences:
+  - name: "auth_first"
+    required_sequence:
+      - "authenticate"
+      - "query_database"
+      - "delete_data"
