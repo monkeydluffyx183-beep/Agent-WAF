@@ -1,14 +1,2 @@
-# OS generated files
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-
-# Markdown files not to be tracked
-Agent.md
-walkthrough.md
-task.md
-implementation_plan.md
+# Base URL of the deployed Agent WAF API Gateway stage (from `sam deploy` output).
+VITE_API_BASE_URL=https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com
