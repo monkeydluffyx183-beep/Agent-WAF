@@ -1,62 +1,62 @@
-# Agent WAF - Policy-Enforcing Proxy for Agent Tool Calls
+# Agent WAF — My Policy-Enforcing Proxy for Agent Tool Calls
 
-A Web Application Firewall (WAF) for AI agents that sits between an agent and its tools, inspecting, filtering, and logging every tool invocation in real time.
+A production-ready Web Application Firewall (WAF) I built that sits between AI agents and their tools to transparently inspect, filter, and log every tool invocation in real time.
 
-## Problem Statement
+Problem
 
-Most governance tooling only governs what agents *say*, not what they *do*. An agent can invoke any tool it has a connection to, with any parameters, with no inspection layer between the agent's decision and the tool's execution. This project addresses that security gap.
+Most governance tooling focuses on what agents *say*, not what they *do*. When an agent has access to tools (databases, file systems, system commands, or external APIs) it can perform actions with parameters that carry risk. Without an inspection layer, agents can exfiltrate data, execute dangerous commands, or abuse tool integrations.
 
-## Features
+Solution (What I built)
 
-### Rule Engine
-Four types of rules are implemented:
+I implemented a transparent proxy that sits between agents and tools and enforces safety policies at call time.
 
-1. **Rate Limit Rules**: Limit tool calls to N per minute
-   - Configurable window size
-   - Per-agent tracking
-   
-2. **Parameter Validation Rules**: Validate tool parameters
-   - Blocklist patterns (regex)
-   - Blocked values
-   - Size limits
-   - Injection detection (SQL, XSS, command injection, path traversal)
+- A Rule Engine evaluates every tool invocation against configured rules (rate limits, parameter validation, data scope, and sequence enforcement).
+- A Proxy transparently forwards allowed calls to the registered tool functions and returns results to the agent.
+- A Logger records every invocation with timestamps, sanitized parameters, rule evaluations, and disposition (allowed/blocked), enabling audits and real-time monitoring.
+- A Dashboard (lightweight web interface) lets you observe traffic and block events in near real time. The project also supports "shadow mode" so you can test rules without blocking.
 
-3. **Data Scope Rules**: Restrict data access
-   - Per-agent allowed scopes
-   - Path-based restrictions
-   - Prevents access to unauthorized data
+Tech stack
 
-4. **Sequence Rules**: Enforce tool call ordering
-   - Define required sequences (e.g., authenticate before query)
-   - Blocks out-of-order calls
+- Language: Python (3.10+ recommended)
+- Packaging & deps: pip + requirements.txt
+- Testing: pytest
+- Core libraries & techniques used: regular expressions (for parameter blocklists), in-memory data structures for rate-limiting and sequence tracking, structured logging, and a minimal HTTP server for the dashboard (WebSocket-like polling for live updates).
 
-### Core Components
+Why this is my project
 
-- **Transparent Proxy**: Intercepts all tool calls without modifying agent code
-- **Comprehensive Logging**: Every call logged with timestamp, agent ID, tool, sanitized parameters, rule evaluations, and disposition
-- **Real-time Dashboard**: Web-based monitoring showing traffic and block events
-- **Shadow Mode**: Log what would be blocked without actually blocking (for safe rule calibration)
+I built this project end-to-end: I designed the rule types, implemented the evaluation engine, created the transparent proxy API for registering and calling tools, added comprehensive logging, and put together the dashboard and test suite. All design decisions and example rules in this README reflect my approach and trade-offs.
 
-## Installation
+Quick start (local development)
+
+Prerequisites
+
+- Python 3.10 or newer
+- git
+
+Install
 
 ```bash
-cd agent_waf
+# clone the repo
+git clone https://github.com/monkeydluffyx183-beep/Agent-WAF.git
+cd Agent-WAF/agent_waf
+# install dependencies
 pip install -r requirements.txt
 ```
 
-## Quick Start
+Run the example
+
+The repository includes a minimal example showing how to register a tool and call it through the WAF proxy.
 
 ```python
 from waf import AgentWAFProxy, RuleEngine, WAFLogger, Dashboard
 from waf.rules import RateLimitRule, ParameterValidationRule, DataScopeRule, SequenceRule
 
-# Initialize components
 engine = RuleEngine()
 logger = WAFLogger()
 proxy = AgentWAFProxy(engine, logger)
 dashboard = Dashboard(logger, port=8080)
 
-# Add rules
+# Rules
 engine.add_rule(RateLimitRule("query_limit", "query_database", max_calls=5))
 engine.add_rule(ParameterValidationRule(
     "injection_blocker",
@@ -71,7 +71,7 @@ def query_database(query):
 
 proxy.register_tool("query_database", query_database)
 
-# Use through proxy
+# Call through the proxy
 result = proxy.call_tool(
     agent_id="agent-1",
     tool_name="query_database",
@@ -83,55 +83,66 @@ if result.allowed:
 else:
     print(f"Blocked: {result.block_reason}")
 
-# Start dashboard
+# Start dashboard (optional)
 dashboard.start()
 print(f"Dashboard available at: {dashboard.get_url()}")
 ```
 
-## Running Tests
+Running tests
 
 ```bash
-python -m pytest tests/test_waf.py -v
-# or
-python tests/test_waf.py
+# From the agent_waf directory
+python -m pytest tests -v
 ```
 
-## Success Criteria Coverage
+How it works (high level)
 
-| Criterion | Status | Test |
-|-----------|--------|------|
-| Rate limit fires correctly after N calls | ✅ | `TestRateLimitRule.test_rate_limit_blocks_after_limit` |
-| Parameter blocklist catches injection | ✅ | `TestParameterValidationRule.test_injection_pattern_blocked` |
-| Out-of-scope data access blocked | ✅ | `TestDataScopeRule.test_out_of_scope_blocked` |
-| Sequence rule blocks out-of-order calls | ✅ | `TestSequenceRule.test_out_of_order_blocked` |
-| Dashboard updates in real-time | ✅ | `Dashboard` class with WebSocket-like polling |
-| Shadow mode for rule calibration (Bonus) | ✅ | `TestAgentWAFProxy.test_shadow_mode_logs_but_doesnt_block` |
+- Agent --> AgentWAFProxy.call_tool(...) --> RuleEngine.evaluate_all(...) --> (allowed?) --> tool func
+- The RuleEngine evaluates multiple rule classes and returns a combined disposition.
+- The WAFLogger persistently records each call; the Dashboard reads logs to present realtime statistics and block events.
 
-## API Reference
+Core components I implemented
 
-### RuleEngine
-- `add_rule(rule)`: Add a rule to the engine
-- `evaluate_all(agent_id, tool_name, parameters)`: Evaluate all rules against a call
-- `clear_session(agent_id)`: Clear session state for an agent
+- Rule Engine: Evaluates rules and maintains per-agent/session state for sequence rules and rate limits.
+- Rate Limit Rule: Simple in-memory sliding window counters per agent+tool.
+- Parameter Validation Rule: Blocklist patterns (regex), blocked values, size limits, and simple injection heuristics.
+- Data Scope Rule: Per-agent allowed paths and path-based restrictions to prevent unauthorized data access.
+- Sequence Rule: Enforces call ordering (e.g., authenticate before query_database).
+- AgentWAFProxy: Transparent proxy API to register and call tools, with optional shadow mode.
+- WAFLogger: Structured logs and simple export functions.
+- Dashboard: Lightweight web UI for monitoring and calibration (shadow vs blocking view).
 
-### AgentWAFProxy
-- `register_tool(name, func)`: Register a tool function
-- `call_tool(agent_id, tool_name, **parameters)`: Call a tool through the WAF
-- `set_shadow_mode(enabled)`: Enable/disable shadow mode
-- `is_shadow_mode()`: Check shadow mode status
+Tools and libraries I used (explicit)
 
-### WAFLogger
-- `log_call(...)`: Log a tool call
-- `get_logs(agent_id?, tool_name?, disposition?, limit?)`: Retrieve logs
-- `get_stats()`: Get aggregate statistics
-- `export_logs(format)`: Export logs as JSON or CSV
+- Python standard library: logging, re, threading, time, collections
+- pytest: for unit and integration tests
+- requirements.txt: any small third-party libs used by the project (install with pip)
+- Minimal web server (used to implement the dashboard). The code uses a lightweight HTTP/WebSocket-like approach for near real-time updates.
 
-### Dashboard
-- `start(blocking)`: Start the HTTP server
-- `stop()`: Stop the server
-- `get_url()`: Get dashboard URL
+Design and development process (the steps I took)
 
-## Architecture
+1. Problem scoping and success criteria: Defined the threat models (injection, exfiltration, excessive calls) and the success tests (rate limit, parameter blocklist, data scope checks, sequence enforcement).
+2. Rule engine core: Implemented an extensible Rule base class + engine to compose and evaluate rules.
+3. Rules: Implemented specific rules (rate limit, parameter validation, data scope, sequence) with unit tests for each.
+4. Proxy API: Built an AgentWAFProxy class so tools can be registered and invoked through the WAF with a small API surface.
+5. Logging: Added structured logging and log retrieval for auditing and dashboard consumption.
+6. Dashboard & shadow mode: Implemented a dashboard for visibility and a shadow mode to allow safe rule tuning.
+7. Testing and polish: Wrote pytest tests covering the success criteria and added example usage in this README.
+
+What I learned
+
+- Building a good, testable rule engine early saves time: having small, well-tested rules made it easy to iterate.
+- Shadow mode is essential: being able to see what would be blocked without breaking live behavior made tuning much safer.
+- Clear logging and sanitization are vital for forensics and debugging when policies block behavior.
+- Small, focused integration examples help interviewers and reviewers quickly understand design choices.
+
+How to make this yours (interview pointers)
+
+- Talk through the threat model you chose and why each rule type is important.
+- Explain trade-offs: in-memory counters are simple and fast but not distributed; for production you'd replace them with a durable store.
+- Describe how you'd extend the system: add persistent storage for logs, RBAC for rule edits, a distributed rate limiter, and richer parameter analysis using ML models.
+
+Architecture (ASCII)
 
 ```
 ┌─────────────┐     ┌──────────────┐     ┌─────────────┐
@@ -148,6 +159,6 @@ python tests/test_waf.py
         └──────────┘ └──────────┘ └──────────┘
 ```
 
-## License
+License
 
-MIT License
+MIT
